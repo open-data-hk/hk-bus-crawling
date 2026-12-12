@@ -938,6 +938,8 @@ def match_co_routes_with_gtfs(co: str) -> None:
 
     route_candidates = []
     matched_co_route_ids: set[int] = set()
+    # operator routes whose every stop is in a matched copy (see the export filter)
+    fully_matched_co_route_ids: set[int] = set()
     # one pass to find matches of co vs gtfs by DP
     for gtfs_id, gtfs_route in gtfs_routes.items():
         # skip matching if this operator cannot map to the GTFS operator/route
@@ -1112,6 +1114,10 @@ def match_co_routes_with_gtfs(co: str) -> None:
                         co_route["found"] = True
                         matched_co_route_ids.add(id(co_route))
                     route_candidates.append(route_candidate)
+                    if "virtual" not in co_route and len({j for _, j in ret}) == len(
+                        co_route["stops"]
+                    ):
+                        fully_matched_co_route_ids.add(id(co_route))
                     mark_gtfs_route_seq_matched(gtfs_route, route_seq, co, co_route)
                 elif co in gtfs_route["co"]:
                     alias_owners = REVERSED_ROUTE_GTFS_ALIASES.get(
@@ -1168,12 +1174,16 @@ def match_co_routes_with_gtfs(co: str) -> None:
     )
     if co != "mtr":
         co_routes.extend(route_candidates)
-    # skipping routes that just partially mapped to GTFS
+    # skipping routes that just partially mapped to GTFS, and the original of a
+    # route whose every stop is in a matched copy: the copy has the same stops,
+    # fares and service type plus the GTFS id and alignment, so the original only
+    # duplicates it. An original kept for stops no copy has (a partial match) stays.
     co_routes = [
         route
         for route in co_routes
         if not route.get("_omit_from_export")
         and ("found" not in route or "fares" in route)
+        and not (route.get("found") and id(route) in fully_matched_co_route_ids)
     ]
 
     route_fare_dict = build_route_fare_dict(
