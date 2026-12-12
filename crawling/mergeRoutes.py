@@ -327,7 +327,16 @@ def importRouteListJson(co, whole_route_list, whole_stop_list, operator_route_di
             except BaseException:
                 print("Problematic stop: ", co_stop_id, file=stderr)
 
-    for co_route in co_route_dict.values():
+    # Routes matched to GTFS go first. The first route to reach the merge below
+    # creates the integrated entry and is the only one that sets its
+    # gtfs_route_id / gtfs_route_seq; a later route with the same stops is merged
+    # into it but never adds them. matchGtfs lists an operator's original routes
+    # (no GTFS id) before their matched copies, so without this the entry came out
+    # without a GTFS id and the importer skipped it (e.g. NLB N1). sorted() is
+    # stable, so the order within each group is unchanged.
+    for co_route in sorted(
+        co_route_dict.values(), key=lambda route: not getCoRouteGtfsRouteId(route)
+    ):
         found = False
         special_type = 1
         orig = getRouteNameObj(co_route, "orig")
